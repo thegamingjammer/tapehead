@@ -2,7 +2,7 @@
 
 A VHS deck and a CRT television for your PC. Load any video or image and watch it the way it looked on a worn rental tape and a tube TV in 1994. You can then export the result as a new video with the tape sound baked in.
 
-Every stage of the old signal chain is simulated and every effect has its own switch and slider: 118 controls across 11 sections, plus 13 ready-made looks to start from.
+Every stage of the old signal chain is simulated and every effect has its own switch and slider: 123 controls across 11 sections, plus 15 ready-made looks to start from. A pixel art mode reads game footage on its own pixel grid.
 
 ![Tapehead](docs/screenshot.jpg)
 
@@ -12,8 +12,8 @@ Every stage of the old signal chain is simulated and every effect has its own sw
 
 Grab the latest build from the [Releases](../../releases) page:
 
-- `Tapehead-Setup-1.0.0.exe` installs Tapehead with a Start menu shortcut.
-- `Tapehead-Portable-1.0.0.exe` runs from anywhere, nothing to install.
+- `Tapehead-Setup-<version>.exe` installs Tapehead with a Start menu shortcut.
+- `Tapehead-Portable-<version>.exe` runs from anywhere, nothing to install.
 
 The builds are not code signed, so Windows SmartScreen may warn the first time. Choose "More info", then "Run anyway".
 
@@ -23,7 +23,7 @@ The picture goes through the same steps a real signal did, in order, and each se
 
 | Section | What you get |
 | --- | --- |
-| Input | Frame shape (4:3 or 16:9), fill, fit or stretch, zoom, input gain, line count (240 for consoles and arcades, 480 NTSC, 576 PAL), export frame rate |
+| Input | Frame shape (4:3 or 16:9), fill, fit or stretch, zoom, input gain, line count (240 for consoles and arcades, 480 NTSC, 576 PAL), pixel art mode with automatic grid detection, export frame rate |
 | Tape playback | SP, LP and EP tape speeds, luma and chroma bandwidth, color shift and delay, vertical color smear, edge enhancement halos, highlight streaking, saturation, color phase, black lift, white crush, dub generations (each one runs the tape stage again) |
 | Tape noise | Luma noise, grain, chroma noise and blotch size, snow, dropouts with length and dark bias, noise on pause |
 | Tracking | Tracking error band with height, speed and count, head switching noise, horizontal jitter, line wave and its frequency, skew, vertical jitter, vertical roll |
@@ -32,12 +32,22 @@ The picture goes through the same steps a real signal did, in order, and each se
 | Glitch events | Random tracking slips, tape chews, dropout bursts, signal loss, picture roll, head clogs, color drops and jitter bursts, with rate, intensity and a seed so the same glitches land in the same places every time |
 | VCR deck and OSD | PLAY, PAUSE, FF and REW text, tape counter or time remaining, camcorder date and time stamp, blinking REC, channel number, your own text, OSD size and shadow, the look of pause and search |
 | TV picture | Brightness, contrast, color, tint, sharpness, color temperature, gamma |
-| CRT tube | Screen curvature, overscan, rounded corners, scanlines, beam width and bloom, aperture grille, slot mask and shadow mask, mask strength and size, convergence error, halation, glass diffusion, phosphor persistence, interlace combing, flicker, vignette, glass reflection, plastic bezel |
+| CRT tube | Screen curvature, overscan, rounded corners, scanlines, beam width and bloom, aperture grille, slot mask and shadow mask, mask strength and size, convergence error, halation, glass diffusion, phosphor persistence, interlace combing, flicker, vignette, glass reflection, plastic bezel, whole-pixel scanlines |
 | Audio | Tape hiss, wow, flutter, treble loss, bass cut, mains hum at 50 or 60 Hz, tape saturation, mono, dropout dips, static on glitches |
 
 ### Looks
 
-Bypass, Rental copy, Taped off TV, Worn out rental, Fifth-gen dub, Home camcorder, Chewed tape, Bad tracking, Late night static, Arcade monitor, Studio monitor, Found footage and Broken TV. Change anything and save it as your own look. Looks can be exported and shared as small JSON files.
+Bypass, Rental copy, Taped off TV, Worn out rental, Fifth-gen dub, Home camcorder, Chewed tape, Bad tracking, Late night static, Arcade monitor, Console on composite, Console via RGB, Studio monitor, Found footage and Broken TV. Change anything and save it as your own look. Looks can be exported and shared as small JSON files.
+
+### Pixel art mode
+
+Pixel art needs different handling from ordinary video. Turn on Pixel art mode in the Input section and Tapehead reads the picture on the grid it was drawn on. Each art pixel goes into the tube whole, with hard edges, and each row of art gets exactly one scanline.
+
+- **Auto** finds the grid by itself. It works on upscaled captures at odd scales like 4.5×, on non-square scales like 256 × 224 stretched to 4:3, on pillarboxed 1080p video and on compressed YouTube rips. It ignores ordinary camera footage. If a video was scaled up smoothly rather than with hard pixels, pick the resolution by hand: 256 × 224, 320 × 240, 160 × 144 and others, or any custom size.
+- **Whole-pixel scanlines** in the CRT tube section sizes the tube so every scanline is a whole number of screen pixels tall, so no line comes out thicker than its neighbours at any export size.
+- **Console via RGB** and **Console on composite** are looks built on it: one sharp, one with the colour bleed and rainbow of a composite cable.
+
+![Pixel art at 900%: Tapehead 1.0 compared with pixel art mode](docs/pixel-art.jpg)
 
 ### Hit the tape
 
@@ -99,7 +109,7 @@ npm run dist
 
 Tapehead is an Electron app. The picture runs through a chain of WebGL2 shader passes in floating point:
 
-1. **Encode.** The source is converted to YIQ at the tape's line count.
+1. **Encode.** The source is converted to YIQ at the tape's line count. In pixel art mode it reads the centre of each art pixel instead, on the grid that was detected or chosen.
 2. **Composite.** The NTSC color subcarrier is modulated and decoded again, which gives the dot crawl and rainbow artifacts.
 3. **Tape.** This pass handles timebase errors per line, luma and chroma bandwidth, edge enhancement and highlight smear. It runs once per dub generation.
 4. **Damage.** Noise, snow, dropouts, tracking errors, ghosting, interference, static, head clogs, signal loss, the TV controls and the deck OSD are added here.

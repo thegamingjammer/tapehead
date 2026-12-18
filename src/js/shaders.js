@@ -44,8 +44,31 @@ uniform int uFit;
 uniform float uZoom;
 uniform float uGain;
 uniform float uHasSrc;
+uniform float uPix;
+uniform vec2 uArtSize;
+uniform vec2 uCell;
+uniform vec2 uOrigin;
+uniform float uSpread;
+
+vec3 artPixel(vec2 f) {
+  vec2 cell = min(floor(f * uArtSize), uArtSize - 1.0);
+  vec2 s = uOrigin + (cell + 0.5) * uCell;
+  if (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0) return vec3(0.0);
+  vec3 acc = vec3(0.0);
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      acc += textureLod(uSrc, clamp(s + vec2(float(i), float(j)) * uCell * uSpread, 0.0, 1.0), 0.0).rgb;
+    }
+  }
+  return acc / 9.0;
+}
 
 void main() {
+  if (uPix > 0.5) {
+    vec3 px = uHasSrc > 0.5 ? artPixel(vec2(vUv.x, 1.0 - vUv.y)) : vec3(0.0);
+    outColor = vec4(RGB2YIQ * clamp(px * uGain, 0.0, 1.0), 0.0);
+    return;
+  }
   vec2 c = vec2(vUv.x, 1.0 - vUv.y) - 0.5;
   float srcAspect = uSrcSize.x / max(uSrcSize.y, 1.0);
   vec2 sc = vec2(1.0);
@@ -467,6 +490,8 @@ uniform float uRawOk;
 uniform float uCrtOn;
 uniform float uCurv;
 uniform float uOverscan;
+uniform float uIntScale;
+uniform float uPixShift;
 uniform float uCorner;
 uniform float uScan;
 uniform float uBeam;
@@ -558,6 +583,8 @@ void main() {
   float outAspect = uOutSize.x / uOutSize.y;
   vec2 p = uv - 0.5;
   if (outAspect > uFrameAspect) p.x *= outAspect / uFrameAspect; else p.y *= uFrameAspect / outAspect;
+  p.y += uPixShift;
+  p *= uIntScale;
 
   float bz = uCrtOn > 0.5 ? uBezelSize : 0.0;
   p *= 1.0 + bz;

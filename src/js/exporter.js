@@ -3,6 +3,7 @@ import { buildUniforms, signalSize } from './fx.js';
 import { glitchState, trackingMeter } from './glitch.js';
 import { renderChunk, silence, SAMPLE_RATE } from './audio.js';
 import { Osd } from './osd.js';
+import { artLayout } from './pixelgrid.js';
 
 export class ExportCancelled extends Error {}
 
@@ -14,7 +15,8 @@ export async function runExport({ media, values, manual, settings, onProgress, o
   const totalFrames = Math.max(1, Math.round(duration * fps));
   const srcW = media.width || 1280;
   const srcH = media.height || 720;
-  let decH = Math.min(srcH, 720);
+  const art = artLayout(values, media.grid || null, srcW, srcH);
+  let decH = Math.min(srcH, art ? 1080 : 720);
   decH -= decH % 2;
   const decW = Math.max(2, Math.round((srcW * decH) / srcH / 2) * 2);
   const withAudio = settings.audio && (media.hasAudio || values.audio.enabled);
@@ -33,6 +35,7 @@ export async function runExport({ media, values, manual, settings, onProgress, o
     fps,
     decW,
     decH,
+    pixel: !!art,
     outW,
     outH,
     format: settings.format,
@@ -68,7 +71,7 @@ export async function runExport({ media, values, manual, settings, onProgress, o
     canvas.height = 16;
     const pipe = new Pipeline(canvas);
     const osd = new Osd();
-    const { h: SH, aspect } = signalSize(values);
+    const { h: SH, aspect } = signalSize(values, art);
     const osdW = Math.round(SH * aspect);
     const outBuf = new Uint8Array(outW * outH * 4);
     const t0 = performance.now();
@@ -92,6 +95,7 @@ export async function runExport({ media, values, manual, settings, onProgress, o
         };
         if (osd.update(values, st, osdW, SH)) pipe.setOsd(osd.canvas);
         const u = buildUniforms(values, {
+          art,
           time: t,
           noiseTime: t,
           frame: fIdx,

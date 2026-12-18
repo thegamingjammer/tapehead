@@ -7,6 +7,7 @@ import { Osd } from './osd.js';
 import { SegmentDisplay } from './segment.js';
 import { buildControl } from './controls.js';
 import { runExport, ExportCancelled } from './exporter.js';
+import { detectGrid, artLayout } from './pixelgrid.js';
 
 const api = window.tapehead;
 const $ = (id) => document.getElementById(id);
@@ -111,6 +112,7 @@ function commit() {
 
 function valuesChanged({ commitNow = false, rebuild = false } = {}) {
   if (commitNow) commit();
+  pixelModeChanged();
   if (audio) audio.configure(state.values);
   refreshPresetLabel();
   refreshRack();
@@ -634,15 +636,84 @@ async function loadFile(path, { autoplay = true } = {}) {
   $('emptyState').hidden = true;
   $('fileName').textContent = info.name;
   $('tapeLabel').title = info.path;
-  const meta = [];
-  if (info.width) meta.push(`${info.width}×${info.height}`);
-  if (!info.isImage) meta.push(`${Math.round(info.fps * 100) / 100} fps`, clock(info.duration || 0, (info.duration || 0) >= 3600));
-  else meta.push('still image');
-  $('fileMeta').textContent = meta.join('   ');
+  refreshFileMeta();
+  if (wantsGrid()) analyzeGrid();
   refreshMarks();
   refreshHits();
   persistSoon();
   return true;
+}
+
+function refreshFileMeta() {
+  const info = state.media;
+  if (!info) return;
+  const meta = [];
+  if (info.width) meta.push(`${info.width}×${info.height}`);
+  if (!info.isImage) meta.push(`${Math.round(info.fps * 100) / 100} fps`, clock(info.duration || 0, (info.duration || 0) >= 3600));
+  else meta.push('still image');
+  const art = currentArt();
+  if (art) meta.push(`art ${art.cols}×${art.rows}`);
+  $('fileMeta').textContent = meta.join('   ');
+}
+
+/* ---------- pixel art ---------- */
+
+function currentArt() {
+  const m = state.media;
+  if (!m || !state.values.input.pixelArt) return null;
+  return artLayout(state.values, m.grid || null, m.width, m.height);
+}
+
+// Reads the current frame and looks for a pixel grid. Videos get a few tries, in case a frame is black.
+function analyzeGrid() {
+  const m = state.media;
+  if (!m || m.grid !== undefined) return;
+  const el = m.isImage ? state.image : video;
+  const w = m.isImage ? el.naturalWidth : el.videoWidth;
+  const h = m.isImage ? el.naturalHeight : el.videoHeight;
+  if (!w || !h || (!m.isImage && video.readyState < 2)) return;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(el, 0, 0, w, h);
+  let g = null;
+  try {
+    g = detectGrid(ctx.getImageData(0, 0, w, h).data, w, h);
+  } catch {
+    g = null;
+  }
+  m.gridTries = (m.gridTries || 0) + 1;
+  m.gridAt = isVideo() ? video.currentTime : 0;
+  if (g || m.isImage || m.gridTries >= 8) {
+    m.grid = g;
+    refreshFileMeta();
+    announceGrid();
+  }
+}
+
+function wantsGrid() {
+  const m = state.media;
+  return !!(m && state.values.input.pixelArt && state.values.input.pixelRes === 'Auto' && m.grid === undefined);
+}
+
+function announceGrid() {
+  if (!state.values.input.pixelArt || state.values.input.pixelRes !== 'Auto' || !state.media) return;
+  const art = currentArt();
+  if (art) toast(`Pixel grid found: ${art.cols} × ${art.rows} art`);
+  else toast('No pixel grid found in this picture. Pick the art resolution by hand.');
+}
+
+function pixelModeChanged() {
+  const on = state.values.input.pixelArt;
+  const key = on ? `${state.values.input.pixelRes} ${state.values.input.pixelW} ${state.values.input.pixelH}` : '';
+  if (key === state.pixelKey) return;
+  state.pixelKey = key;
+  refreshFileMeta();
+  if (!on || !state.media) return;
+  if (wantsGrid()) analyzeGrid();
+  else announceGrid();
 }
 
 async function openDialog() {
@@ -803,9 +874,11 @@ function frameState(now, outW, outH, advance) {
     wallTime: now / 1000,
     trackingMeter: V.glitch.enabled && V.glitch.trackingOsd ? trackingMeter(g, vt) : 0,
   };
-  const sig = signalSize(V);
+  const art = currentArt();
+  const sig = signalSize(V, art);
   if (osd.update(V, st, Math.round(sig.h * sig.aspect), sig.h)) pipe.setOsd(osd.canvas);
   const u = buildUniforms(V, {
+    art,
     time: vt,
     noiseTime,
     frame: Math.floor(noiseTime * fps + 1e-6),
@@ -843,6 +916,7 @@ function loop(now) {
     } else video.currentTime = t;
   }
   if (isVideo() && video.ended && state.transport !== 'stop') setTransport('stop');
+  if (wantsGrid() && isVideo() && Math.abs(video.currentTime - (state.media.gridAt ?? -9)) > 1.5) analyzeGrid();
 
   state.transient = state.transient.filter((e) => now / 1000 < e.t + e.dur + 0.1);
 
@@ -1372,6 +1446,13 @@ async function runShot(cfg) {
       osd.key = '';
       await new Promise((r) => setTimeout(r, 150));
     }
+    if (wantsGrid()) analyzeGrid();
+    if (state.media.grid === undefined && state.values.input.pixelArt) state.media.grid = null;
+  }
+  if (cfg.select) {
+    state.selected = cfg.select;
+    renderInspector();
+    refreshRack();
   }
   if (cfg.exportTo) {
     const t0 = performance.now();

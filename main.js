@@ -265,7 +265,7 @@ function encoderArgs(opts, audioFile) {
 }
 
 function decoderArgs(opts) {
-  const vf = `fps=${opts.fps},scale=${opts.decW}:${opts.decH}:flags=area,format=rgba`;
+  const vf = `fps=${opts.fps},scale=${opts.decW}:${opts.decH}:flags=${opts.pixel ? 'neighbor' : 'area'},format=rgba`;
   if (opts.isImage) {
     return ['-hide_banner', '-loop', '1', '-framerate', String(opts.fps), '-i', opts.input, '-t', String(opts.duration), '-vf', vf, '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1'];
   }
@@ -485,6 +485,7 @@ function parseShotArgs() {
     exportTo: get('--export', null),
     dur: parseFloat(get('--dur', '4')),
     format: get('--format', 'mp4'),
+    select: get('--select', null),
   };
 }
 

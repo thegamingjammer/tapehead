@@ -1,6 +1,8 @@
 // Every adjustable control in the app, grouped the way a tape travels:
 // source, tape playback, noise, tracking, damage, reception, events, deck, TV, tube, audio.
 
+import { PIXEL_RES } from './pixelgrid.js';
+
 const r = (id, label, min, max, def, extra = {}) => ({ id, label, type: 'range', min, max, def, step: 1, unit: '%', ...extra });
 const sel = (id, label, options, def, extra = {}) => ({ id, label, type: 'select', options, def, ...extra });
 const tog = (id, label, def, extra = {}) => ({ id, label, type: 'toggle', def, ...extra });
@@ -28,7 +30,11 @@ export const MODULES = [
       sel('fit', 'Fit', ['Fill', 'Fit', 'Stretch'], 'Fill', { hint: 'Fill crops to the frame, Fit adds black bars.' }),
       r('zoom', 'Zoom', 50, 200, 100),
       r('gain', 'Source brightness', -50, 50, 0, { unit: '' }),
-      sel('lines', 'Video lines', ['240', '480', '576'], '480', { hint: '480 is NTSC, 576 is PAL, 240 is a low-res console or arcade signal.' }),
+      sel('lines', 'Video lines', ['240', '480', '576'], '480', { hint: '480 is NTSC, 576 is PAL, 240 is a low-res console or arcade signal. Pixel art mode uses the art\'s own row count instead.' }),
+      tog('pixelArt', 'Pixel art mode', false, { hint: 'Reads the picture on its own pixel grid: hard pixel edges and one scanline per row of art. The art sets the line count.' }),
+      sel('pixelRes', 'Art resolution', PIXEL_RES, 'Auto', { hint: 'Auto finds the grid in upscaled, letterboxed or compressed video. For smooth-scaled video, pick the size by hand.' }),
+      r('pixelW', 'Custom art width', 32, 1280, 320, { unit: 'px' }),
+      r('pixelH', 'Custom art height', 32, 600, 240, { unit: 'px' }),
       sel('fps', 'Export frame rate', ['Source', '23.976', '25', '29.97', '59.94'], 'Source'),
     ],
   },
@@ -176,6 +182,7 @@ export const MODULES = [
     params: [
       r('curvature', 'Curvature', 0, 100, 35),
       r('overscan', 'Overscan', 0, 15, 3, { step: 0.5 }),
+      tog('wholePixel', 'Whole-pixel scanlines', false, { hint: 'Sizes the tube so every scanline is a whole number of screen pixels tall. Exact at the centre; curvature bends the rest.' }),
       r('corner', 'Corner rounding', 0, 100, 30),
       r('scanlines', 'Scanlines', 0, 100, 55),
       r('beam', 'Beam width', 0, 100, 50),
@@ -342,6 +349,27 @@ export const BUILTIN_PRESETS = [
       vhs: OFF, noise: OFF, tracking: OFF, damage: OFF, rf: OFF, glitch: OFF, deck: OFF, audio: OFF,
       picture: { sharpness: 10, contrast: 110, color: 115 },
       crt: { curvature: 45, scanlines: 85, beam: 40, beamBloom: 60, mask: 'Shadow mask', maskStrength: 50, maskSize: 3.5, halation: 30, convergence: 25, bezelSize: 30 },
+    },
+  },
+  {
+    name: 'Console on composite',
+    note: 'Pixel art through a composite cable',
+    values: {
+      input: { pixelArt: true },
+      vhs: OFF, noise: OFF, tracking: OFF, damage: OFF, glitch: OFF, deck: OFF, audio: OFF,
+      rf: { composite: 65 },
+      picture: { sharpness: 15, color: 110 },
+      crt: { curvature: 25, overscan: 0, wholePixel: true, scanlines: 70, beam: 45, beamBloom: 45, mask: 'Slot mask', maskStrength: 45, maskSize: 3, halation: 10, convergence: 10, bezelSize: 20 },
+    },
+  },
+  {
+    name: 'Console via RGB',
+    note: 'Pixel art over RGB on a sharp tube',
+    values: {
+      input: { pixelArt: true },
+      vhs: OFF, noise: OFF, tracking: OFF, damage: OFF, rf: OFF, glitch: OFF, deck: OFF, audio: OFF,
+      picture: { sharpness: 25 },
+      crt: { curvature: 0, overscan: 0, wholePixel: true, scanlines: 90, beam: 30, beamBloom: 35, mask: 'Aperture grille', maskStrength: 50, maskSize: 2.5, halation: 0, diffusion: 0, convergence: 0, bezel: 'None', vignette: 10 },
     },
   },
   {

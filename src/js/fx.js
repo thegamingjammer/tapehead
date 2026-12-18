@@ -14,9 +14,10 @@ const smoothstep = (a, b, x) => {
   return t * t * (3 - 2 * t);
 };
 
-export function signalSize(V) {
-  const h = parseInt(V.input.lines, 10) || 480;
+export function signalSize(V, art = null) {
   const aspect = V.input.aspect === '16:9' ? 16 / 9 : 4 / 3;
+  if (art) return { w: art.cols * art.m, h: art.rows, aspect };
+  const h = parseInt(V.input.lines, 10) || 480;
   const w = Math.round((h * aspect * 1.5) / 2) * 2;
   return { w, h, aspect };
 }
@@ -50,7 +51,8 @@ function kelvinMul(k) {
  * s: { time, noiseTime, frame, field, dt, transport, glitch, outW, outH, split, power, osd, advance }
  */
 export function buildUniforms(V, s) {
-  const { w: SW, h: SH, aspect } = signalSize(V);
+  const art = s.art || null;
+  const { w: SW, h: SH, aspect } = signalSize(V, art);
   const hx = 4 / 3 / aspect;
   const lineK = SH / 480;
   const refPx = SW / (480 * aspect);
@@ -75,6 +77,11 @@ export function buildUniforms(V, s) {
     uFit: FIT[V.input.fit] ?? 0,
     uZoom: V.input.zoom / 100,
     uGain: 1 + V.input.gain / 100,
+    uPix: art ? 1 : 0,
+    uArtSize: art ? [art.cols, art.rows] : [1, 1],
+    uCell: art ? art.cell : [1, 1],
+    uOrigin: art ? art.origin : [0, 0],
+    uSpread: art ? art.spread : 0,
   };
 
   const composite = {
@@ -241,13 +248,29 @@ export function buildUniforms(V, s) {
   };
 
   const bezel = cOn ? BEZEL[crt.bezel] ?? 0 : 0;
+  const bezelSize = bezel ? (crt.bezelSize / 100) * 0.14 : 0;
+  const curv = cOn ? (crt.curvature / 100) * 0.3 : 0;
+  const overscan = cOn ? crt.overscan / 100 : 0;
+  // Whole-pixel scanlines: shrink the tube until each line is a whole number of screen pixels at the centre.
+  let intScale = 1;
+  let pixShift = 0;
+  if (cOn && crt.wholePixel && s.outW && s.outH) {
+    const outAspect = s.outW / s.outH;
+    const fy = outAspect > aspect ? 1 : aspect / outAspect;
+    const perLine = (s.outH * (1 + 0.42 * curv)) / (SH * fy * (1 + bezelSize) * (1 - overscan));
+    const k = Math.max(1, Math.floor(perLine + 1e-3));
+    intScale = perLine / k;
+    if (SH % 2 === 1 && k % 2 === 1) pixShift = (0.5 * fy) / s.outH;
+  }
   const crtU = {
     uFrameAspect: aspect,
     uRawFit: FIT[V.input.fit] ?? 0,
     uRawZoom: V.input.zoom / 100,
     uCrtOn: cOn ? 1 : 0,
-    uCurv: cOn ? (crt.curvature / 100) * 0.3 : 0,
-    uOverscan: cOn ? crt.overscan / 100 : 0,
+    uCurv: curv,
+    uOverscan: overscan,
+    uIntScale: intScale,
+    uPixShift: pixShift,
     uCorner: cOn ? (crt.corner / 100) * 0.14 : 0,
     uScan: cOn ? crt.scanlines / 100 : 0,
     uBeam: cOn ? crt.beam / 100 : 0.5,
@@ -262,7 +285,7 @@ export function buildUniforms(V, s) {
     uFlicker: cOn ? 1 - (crt.flicker / 100) * 0.07 * hash3(frame, 11, 13) : 1,
     uReflection: cOn ? crt.reflection / 100 : 0,
     uBezel: bezel,
-    uBezelSize: bezel ? (crt.bezelSize / 100) * 0.14 : 0,
+    uBezelSize: bezelSize,
     uGamma: pOn ? pic.gamma : 2.2,
     uTemp: pOn ? kelvinMul(pic.temp) : [1, 1, 1],
     uSplit: s.split,
